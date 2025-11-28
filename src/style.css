@@ -1,0 +1,224 @@
+body {
+    margin: 0;
+    overflow: hidden;
+    font-family: 'Courier New', Courier, monospace;
+    user-select: none;
+}
+
+#login-screen {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.8);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 100;
+}
+
+.login-box {
+    background: #333;
+    padding: 20px;
+    border: 2px solid #fff;
+    text-align: center;
+    color: white;
+}
+
+.login-box input {
+    padding: 10px;
+    margin: 10px 0;
+    font-size: 16px;
+}
+
+.login-box button {
+    padding: 10px 20px;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+#player-list {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.5);
+    padding: 10px;
+    border-radius: 5px;
+    color: white;
+    font-family: 'Courier New', Courier, monospace;
+    z-index: 200;
+    min-width: 200px;
+    text-align: center;
+}
+
+.player-list-item {
+    padding: 2px 5px;
+}
+
+#ui-container {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none; /* Let clicks pass through to canvas */
+}
+
+#crosshair {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: white;
+    font-size: 24px;
+}
+
+#hotbar {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 5px;
+    background: rgba(0, 0, 0, 0.5);
+    padding: 5px;
+}
+
+.slot {
+    width: 40px;
+    height: 40px;
+    background: rgba(139, 139, 139, 0.5);
+    border: 2px solid #373737;
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.slot.active {
+    border-color: white;
+    background: rgba(139, 139, 139, 0.8);
+}
+
+.item-icon {
+    width: 24px;
+    height: 24px;
+    border: 1px solid rgba(0,0,0,0.2);
+    box-shadow: 2px 2px 0 rgba(0,0,0,0.2);
+}
+
+.item-count {
+    position: absolute;
+    bottom: 2px;
+    right: 2px;
+    color: white;
+    font-size: 12px;
+    font-weight: bold;
+    text-shadow: 1px 1px 0 #000;
+}
+
+#inventory-screen {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.7);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 90;
+}
+
+.inventory-window {
+    background: #c6c6c6;
+    padding: 20px;
+    border: 2px solid #000;
+    width: 450px; /* Increased width for 9 slots */
+    pointer-events: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.inventory-grid, .hotbar-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 10px;
+    width: 396px; /* 9 * 44px */
+}
+
+.hotbar-grid {
+    margin-top: 10px;
+    border-top: 2px solid #555;
+    padding-top: 10px;
+}
+
+.crafting-area {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 20px;
+}
+
+.crafting-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    width: 140px; /* 3 * 44px + 2 * 4px gap = 132 + 8 = 140px */
+}
+
+.slot {
+    width: 40px;
+    height: 40px;
+    background: rgba(139, 139, 139, 0.5);
+    border: 2px solid #373737;
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    user-select: none;
+}
+
+#cursor-item {
+    position: fixed;
+    pointer-events: none;
+    z-index: 9999;
+    width: 40px;
+    height: 40px;
+    display: none;
+}
+
+#cursor-item .item-icon {
+    width: 32px;
+    height: 32px;
+}
+
+#cursor-item .item-count {
+    font-size: 14px;
+}
+
+/* Tooltip on hover */
+.slot:hover::after {
+    content: attr(data-title);
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.8);
+    color: white;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 1000;
+    display: none;
+}
+
+.slot:hover[data-title]::after {
+    display: block;
+}

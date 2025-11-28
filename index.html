@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>minecraft</title>
+  </head>
+  <body>
+    <div id="login-screen">
+        <div class="login-box">
+            <h1>Minecraft Clone</h1>
+            <input type="text" id="nickname" placeholder="Enter Nickname" />
+            <button id="play-btn">Play</button>
+        </div>
+    </div>
+
+    <div id="player-list" style="display: none;">
+        <!-- Populated by JS -->
+    </div>
+
+    <div id="ui-container" style="display: none;">
+        <div id="crosshair">+</div>
+        <div id="hotbar">
+            <div class="slot active"></div>
+            <div class="slot"></div>
+            <div class="slot"></div>
+            <div class="slot"></div>
+            <div class="slot"></div>
+        </div>
+    </div>
+
+    <div id="inventory-screen" style="display: none;">
+        <div class="inventory-window">
+            <h2>Crafting</h2>
+            <div class="crafting-area">
+                <div class="crafting-grid" id="crafting-grid">
+                    <!-- 3x3 grid -->
+                    <div class="slot" data-index="0"></div><div class="slot" data-index="1"></div><div class="slot" data-index="2"></div>
+                    <div class="slot" data-index="3"></div><div class="slot" data-index="4"></div><div class="slot" data-index="5"></div>
+                    <div class="slot" data-index="6"></div><div class="slot" data-index="7"></div><div class="slot" data-index="8"></div>
+                </div>
+                <div class="arrow">-></div>
+                <div class="slot result" id="crafting-result"></div>
+            </div>
+
+            <h2>Inventory</h2>
+            <div class="inventory-grid" id="main-inventory">
+                <!-- 27 slots -->
+            </div>
+            
+            <div class="hotbar-grid" id="hotbar-inventory">
+                <!-- 9 slots -->
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

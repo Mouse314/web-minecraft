@@ -371,8 +371,8 @@ function spawnDrop(dropData: any) {
 function updateInventoryUI() {
     const craftingSlots = document.querySelectorAll('#crafting-grid .slot');
     const resultSlot = document.querySelector('#crafting-result') as HTMLElement;
-    const mainSlots = document.querySelectorAll('#main-inventory .slot'); // We need to generate these if they don't exist
-    const hotbarSlots = document.querySelectorAll('#hotbar-inventory .slot'); // And these
+    // const mainSlots = document.querySelectorAll('#main-inventory .slot'); // We need to generate these if they don't exist
+    // const hotbarSlots = document.querySelectorAll('#hotbar-inventory .slot'); // And these
 
     // Helper to ensure slots exist
     const ensureSlots = (containerId: string, count: number) => {

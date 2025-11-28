@@ -30,7 +30,7 @@ interface PlayerState {
 }
 
 const players: Record<string, PlayerState> = {};
-const worldSeed = Math.random();
+const worldSeed = 12345; // Fixed seed for consistent world generation
 // Store block modifications: key "x,y,z", value: type (0 = removed)
 const blockModifications: Record<string, number> = {};
 // Store active drops
@@ -44,7 +44,8 @@ interface Drop {
 const drops: Record<string, Drop> = {};
 
 io.on('connection', (socket: Socket) => {
-  console.log('Player connected:', socket.id);
+  const clientIp = socket.handshake.address;
+  console.log(`Player connected: ${socket.id} from IP: ${clientIp}`);
 
   socket.on('join', (nickname: string) => {
     players[socket.id] = {
@@ -67,6 +68,7 @@ io.on('connection', (socket: Socket) => {
 
     // Broadcast new player to others
     socket.broadcast.emit('playerJoined', players[socket.id]);
+    io.emit('chatMessage', { message: `${players[socket.id].nickname} joined the game`, isSystem: true });
   });
 
   socket.on('move', (data: { x: number, y: number, z: number, rotation: number }) => {
@@ -110,9 +112,24 @@ io.on('connection', (socket: Socket) => {
       }
   });
 
+  socket.on('chatMessage', (message: string) => {
+      const player = players[socket.id];
+      if (player) {
+          io.emit('chatMessage', { nickname: player.nickname, message });
+      }
+  });
+
+  socket.on('ping', () => {
+      socket.emit('pong');
+  });
+
   socket.on('disconnect', () => {
     console.log('Player disconnected:', socket.id);
-    delete players[socket.id];
+    const player = players[socket.id];
+    if (player) {
+        io.emit('chatMessage', { message: `${player.nickname} left the game`, isSystem: true });
+        delete players[socket.id];
+    }
     io.emit('playerLeft', socket.id);
   });
 });

@@ -7,9 +7,13 @@
     <title>minecraft</title>
   </head>
   <body>
-    <div id="login-screen">
+        <div id="login-screen">
+        <div class="version-info">
+            version: alpha 1.0.1<br>
+            source code: <a href="https://github.com/Mouse314/web-minecraft" target="_blank">https://github.com/Mouse314/web-minecraft</a>
+        </div>
         <div class="login-box">
-            <h1>Minecraft Clone</h1>
+            <h2>Minecraft Clone</h2>
             <input type="text" id="nickname" placeholder="Enter Nickname" />
             <button id="play-btn">Play</button>
         </div>
@@ -20,9 +24,19 @@
     </div>
 
     <div id="ui-container" style="display: none;">
+        <div id="stats">FPS: 0 | Ping: 0ms</div>
+        <div id="chat-container">
+            <div class="chat-hint">Press Enter to chat</div>
+            <div id="chat-messages"></div>
+            <input type="text" id="chat-input" placeholder="Type message..." />
+        </div>
         <div id="crosshair">+</div>
         <div id="hotbar">
             <div class="slot active"></div>
+            <div class="slot"></div>
+            <div class="slot"></div>
+            <div class="slot"></div>
+            <div class="slot"></div>
             <div class="slot"></div>
             <div class="slot"></div>
             <div class="slot"></div>
@@ -52,6 +66,42 @@
             <div class="hotbar-grid" id="hotbar-inventory">
                 <!-- 9 slots -->
             </div>
+        </div>
+    </div>
+
+    <div id="pause-menu" style="display: none;">
+        <div class="menu-box">
+            <h2>Game Paused</h2>
+            <button id="resume-btn">Resume Game</button>
+            <button id="options-btn">Options</button>
+            <button id="exit-btn">Exit Game</button>
+        </div>
+    </div>
+
+    <div id="options-menu" style="display: none;">
+        <div class="menu-box">
+            <h2>Options</h2>
+            
+            <div class="option-group">
+                <label>Render Distance: <span id="render-dist-val">4</span> chunks</label>
+                <input type="range" id="render-dist-slider" min="2" max="16" value="4">
+            </div>
+
+            <div class="option-group">
+                <label>Shadow Quality</label>
+                <select id="shadow-quality">
+                    <option value="off">Off</option>
+                    <option value="low">Low</option>
+                    <option value="high" selected>High</option>
+                </select>
+            </div>
+
+            <div class="option-group">
+                <label>Brightness: <span id="brightness-val">60</span>%</label>
+                <input type="range" id="brightness-slider" min="0" max="100" value="60">
+            </div>
+
+            <button id="back-btn">Back</button>
         </div>
     </div>
 

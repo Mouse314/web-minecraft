@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import { createNoise2D } from 'simplex-noise';
 
+// Simple seeded random function (Alea)
+function alea(seed: number) {
+    let s = seed;
+    return () => {
+        s = Math.sin(s) * 10000;
+        return s - Math.floor(s);
+    };
+}
+
 export class World {
     scene: THREE.Scene;
     noise2D: (x: number, y: number) => number;
@@ -8,7 +17,7 @@ export class World {
     // Chunk management
     chunks: Map<string, THREE.InstancedMesh> = new Map();
     chunkSize = 16;
-    renderDistance = 8; // Radius in chunks
+    renderDistance = 4; // Radius in chunks (Reduced from 8 for optimization)
     seed: number;
     
     // Block data storage (global map for simplicity in collision, though chunk-based is better)
@@ -29,7 +38,8 @@ export class World {
     constructor(scene: THREE.Scene, seed: number) {
         this.scene = scene;
         this.seed = seed;
-        this.noise2D = createNoise2D(); 
+        const randomFunc = alea(seed);
+        this.noise2D = createNoise2D(randomFunc); 
         this.dummy = new THREE.Object3D();
 
         this.geometry = new THREE.BoxGeometry(1, 1, 1);
@@ -93,6 +103,7 @@ export class World {
                     if (y === height) type = 1; // Grass
                     if (y < height - 3) type = 3; // Stone
                     if (y <= 0) type = 3; // Deep stone/bedrock
+                    if (y === bottomY) type = 9; // Bedrock
 
                     // Check if block was modified (removed or changed)
                     const key = `${x},${y},${z}`;
@@ -168,6 +179,7 @@ export class World {
                     case 6: color.setHex(0xc2b280); break; // Planks
                     case 7: color.setHex(0xa0522d); break; // Crafting Table
                     case 8: color.setHex(0xdeb887); break; // Stick (if placed)
+                    case 9: color.setHex(0x1a1a1a); break; // Bedrock
                     default: color.setHex(0xff00ff); break;
                 }
                 mesh.setColorAt(i, color);

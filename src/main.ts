@@ -10,6 +10,25 @@ const nicknameInput = document.getElementById('nickname') as HTMLInputElement;
 const playButton = document.getElementById('play-btn')!;
 const inventoryScreen = document.getElementById('inventory-screen')!;
 const uiContainer = document.getElementById('ui-container')!;
+const chatContainer = document.getElementById('chat-container')!;
+const chatMessages = document.getElementById('chat-messages')!;
+const chatInput = document.getElementById('chat-input') as HTMLInputElement;
+const statsEl = document.getElementById('stats')!;
+
+// Pause Menu Elements
+const pauseMenu = document.getElementById('pause-menu')!;
+const resumeBtn = document.getElementById('resume-btn')!;
+const optionsBtn = document.getElementById('options-btn')!;
+const exitBtn = document.getElementById('exit-btn')!;
+
+// Options Menu Elements
+const optionsMenu = document.getElementById('options-menu')!;
+const backBtn = document.getElementById('back-btn')!;
+const renderDistSlider = document.getElementById('render-dist-slider') as HTMLInputElement;
+const renderDistVal = document.getElementById('render-dist-val')!;
+const shadowQualitySelect = document.getElementById('shadow-quality') as HTMLSelectElement;
+const brightnessSlider = document.getElementById('brightness-slider') as HTMLInputElement;
+const brightnessVal = document.getElementById('brightness-val')!;
 
 let socket: Socket;
 let scene: THREE.Scene;
@@ -18,10 +37,22 @@ let world: World;
 let player: Player;
 let otherPlayers: Record<string, { mesh: THREE.Mesh, label: THREE.Sprite, nickname: string }> = {};
 
+// Day/Night Cycle
+let sun: THREE.Mesh;
+let dirLight: THREE.DirectionalLight;
+let ambientLight: THREE.AmbientLight;
+let hemiLight: THREE.HemisphereLight;
+
 let lastTime = performance.now();
+let frames = 0;
+let lastFpsTime = 0;
+let ping = 0;
+let lastPingTime = 0;
+
 let raycaster: THREE.Raycaster;
 let highlightMesh: THREE.Mesh;
 let drops: Record<string, THREE.Mesh> = {};
+let particles: { mesh: THREE.Mesh, velocity: THREE.Vector3, life: number }[] = [];
 
 interface Item {
     type: number;
@@ -33,6 +64,7 @@ let inventory: (Item | null)[] = new Array(36).fill(null);
 let craftingGrid: (Item | null)[] = new Array(9).fill(null);
 let craftingResult: Item | null = null;
 let cursorItem: Item | null = null;
+let isWorkbenchOpen = false;
 const cursorItemEl = document.createElement('div');
 cursorItemEl.id = 'cursor-item';
 document.body.appendChild(cursorItemEl);
@@ -85,14 +117,15 @@ function init() {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
 
-    // Fog - Increased distance
-    scene.fog = new THREE.Fog(0x87CEEB, 20, 80);
+    // Fog - Dynamic based on render distance
+    const initialRenderDist = 4;
+    scene.fog = new THREE.Fog(0x87CEEB, (initialRenderDist - 1) * 16, initialRenderDist * 16);
 
     // Lights - Improved for better depth
-    const ambientLight = new THREE.AmbientLight(0xaaaaaa, 0.6); // Slightly darker ambient
+    ambientLight = new THREE.AmbientLight(0xaaaaaa, 0.6); // Slightly darker ambient
     scene.add(ambientLight);
     
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+    dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
     dirLight.position.set(50, 100, 50);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.width = 2048;
@@ -106,8 +139,19 @@ function init() {
     scene.add(dirLight);
     
     // Hemi light for sky/ground color diff (fake AO feel)
-    const hemiLight = new THREE.HemisphereLight(0x87CEEB, 0x444444, 0.6);
+    hemiLight = new THREE.HemisphereLight(0x87CEEB, 0x444444, 0.6);
     scene.add(hemiLight);
+
+    // Sun
+    const sunGeo = new THREE.SphereGeometry(5, 16, 16);
+    const sunMat = new THREE.MeshBasicMaterial({ color: 0xffff00 });
+    sun = new THREE.Mesh(sunGeo, sunMat);
+    // Fixed position: Not in zenith, but high enough (e.g. 45 degrees)
+    sun.position.set(100, 150, 50); 
+    scene.add(sun);
+    
+    // Update Light to match sun
+    dirLight.position.copy(sun.position);
 
     // Raycaster & Highlight
     raycaster = new THREE.Raycaster();
@@ -127,6 +171,73 @@ function init() {
     // Resize handler
     window.addEventListener('resize', onWindowResize, false);
 
+    // Pause Menu Listeners
+    resumeBtn.addEventListener('click', () => {
+        pauseMenu.style.display = 'none';
+        if (player) player.controls.lock();
+    });
+
+    exitBtn.addEventListener('click', () => {
+        if (socket) socket.disconnect();
+        location.reload(); // Simple reload to reset state
+    });
+
+    optionsBtn.addEventListener('click', () => {
+        pauseMenu.style.display = 'none';
+        optionsMenu.style.display = 'flex';
+    });
+
+    backBtn.addEventListener('click', () => {
+        optionsMenu.style.display = 'none';
+        pauseMenu.style.display = 'flex';
+    });
+
+    // Options Listeners
+    renderDistSlider.addEventListener('input', () => {
+        const val = parseInt(renderDistSlider.value);
+        renderDistVal.textContent = String(val);
+        if (world) {
+            world.renderDistance = val;
+            // Force update
+            const pos = player.getPosition();
+            world.updateChunks(pos.x, pos.z);
+            
+            // Update Fog
+            if (scene.fog && scene.fog instanceof THREE.Fog) {
+                scene.fog.near = (val - 1) * 16;
+                scene.fog.far = val * 16;
+            }
+        }
+    });
+
+    shadowQualitySelect.addEventListener('change', () => {
+        const val = shadowQualitySelect.value;
+        if (val === 'off') {
+            renderer.shadowMap.enabled = false;
+        } else {
+            renderer.shadowMap.enabled = true;
+            if (val === 'low') {
+                renderer.shadowMap.type = THREE.BasicShadowMap;
+            } else {
+                renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            }
+        }
+        // Need to traverse materials to update? Usually needsUpdate is enough
+        scene.traverse((child) => {
+            if (child instanceof THREE.Mesh) {
+                if (child.material) child.material.needsUpdate = true;
+            }
+        });
+    });
+
+    brightnessSlider.addEventListener('input', () => {
+        const val = parseInt(brightnessSlider.value);
+        brightnessVal.textContent = String(val);
+        if (ambientLight) {
+            ambientLight.intensity = val / 100;
+        }
+    });
+
     // UI Event Listeners
     if (playButton) {
         playButton.addEventListener('click', () => {
@@ -141,6 +252,9 @@ function init() {
 
     // Lock pointer on click if game is running
     document.addEventListener('mousedown', (e) => {
+        // Don't lock if menus are open
+        if (pauseMenu.style.display === 'flex' || optionsMenu.style.display === 'flex') return;
+
         if (player && player.controls && uiContainer.style.display === 'block' && inventoryScreen.style.display === 'none') {
             if (!player.controls.isLocked) {
                 player.controls.lock();
@@ -152,14 +266,34 @@ function init() {
     });
 
     document.addEventListener('keydown', (e) => {
+        if (e.code === 'Escape') {
+            if (chatContainer.classList.contains('open')) {
+                chatInput.style.display = 'none';
+                chatContainer.classList.remove('open');
+                chatInput.blur();
+                if (player) player.controls.lock();
+            } else if (inventoryScreen.style.display === 'flex') {
+                closeInventory();
+            } else if (optionsMenu.style.display === 'flex') {
+                optionsMenu.style.display = 'none';
+                pauseMenu.style.display = 'flex';
+            } else if (pauseMenu.style.display === 'flex') {
+                pauseMenu.style.display = 'none';
+                if (player) player.controls.lock();
+            } else if (uiContainer.style.display === 'block') {
+                // Open pause menu
+                pauseMenu.style.display = 'flex';
+                if (player) player.controls.unlock();
+            }
+        }
         if (e.code === 'KeyE') {
             if (inventoryScreen.style.display === 'none' || inventoryScreen.style.display === '') {
+                isWorkbenchOpen = false; // Default inventory
                 inventoryScreen.style.display = 'flex';
                 updateInventoryUI();
                 if (player) player.controls.unlock();
             } else {
-                inventoryScreen.style.display = 'none';
-                if (player) player.controls.lock();
+                closeInventory();
             }
         }
         // Hotbar selection keys 1-9
@@ -203,6 +337,49 @@ function init() {
             cursorItemEl.style.display = 'none';
         }
     });
+
+    // Chat Inputs
+    document.addEventListener('keydown', (e) => {
+        if (e.code === 'Enter') {
+            if (document.activeElement === chatInput) {
+                // Send message
+                const msg = chatInput.value;
+                if (msg) {
+                    socket.emit('chatMessage', msg);
+                    chatInput.value = '';
+                }
+                chatInput.style.display = 'none';
+                chatContainer.classList.remove('open'); // Close chat
+                chatInput.blur();
+                if (player) player.controls.lock();
+            } else {
+                // Open chat
+                chatInput.style.display = 'block';
+                chatContainer.classList.add('open'); // Open chat
+                chatInput.focus();
+                if (player) player.controls.unlock();
+            }
+        }
+    });
+}
+
+function spawnParticles(x: number, y: number, z: number, colorHex: number) {
+    const geometry = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+    const material = new THREE.MeshBasicMaterial({ color: colorHex });
+    
+    for (let i = 0; i < 8; i++) {
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(x + (Math.random() - 0.5) * 0.5, y + (Math.random() - 0.5) * 0.5, z + (Math.random() - 0.5) * 0.5);
+        
+        const velocity = new THREE.Vector3(
+            (Math.random() - 0.5) * 5,
+            (Math.random() * 5),
+            (Math.random() - 0.5) * 5
+        );
+        
+        scene.add(mesh);
+        particles.push({ mesh, velocity, life: 1.0 });
+    }
 }
 
 function handleInteraction(button: number) {
@@ -213,9 +390,25 @@ function handleInteraction(button: number) {
     if (button === 0) { // Left click - Break
         // Get block type before removing
         const type = world.getBlock(pos.x, pos.y, pos.z) || 2; // Default dirt if unknown
+        
+        if (type === 9) return; // Bedrock is unbreakable
+
+        // Spawn particles
+        spawnParticles(pos.x, pos.y, pos.z, BLOCK_COLORS[type] || 0xffffff);
+
         world.updateBlock(pos.x, pos.y, pos.z, 0);
         socket.emit('blockUpdate', { x: pos.x, y: pos.y, z: pos.z, type: 0, droppedType: type }); // 0 = remove
     } else if (button === 2) { // Right click - Place
+        // Check for interaction with blocks first (e.g. Crafting Table)
+        const targetType = world.getBlock(pos.x, pos.y, pos.z);
+        if (targetType === 7) { // Crafting Table
+            isWorkbenchOpen = true;
+            inventoryScreen.style.display = 'flex';
+            updateInventoryUI();
+            player.controls.unlock();
+            return;
+        }
+
         // Check if we have an item in selected slot
         const item = inventory[selectedSlot];
         if (!item || item.count <= 0) return;
@@ -291,6 +484,20 @@ function connectToServer(nickname: string) {
         // Initialize Player if not exists
         if (!player) {
             player = new Player(scene, document.body, world);
+            
+            // Handle Pointer Lock unlock event (e.g. when pressing Escape)
+            player.controls.addEventListener('unlock', () => {
+                // If these are open, they handle the unlock state
+                if (inventoryScreen.style.display !== 'none') return;
+                if (optionsMenu.style.display !== 'none') return;
+                if (chatContainer.classList.contains('open')) return;
+                
+                // Otherwise, show pause menu
+                if (uiContainer.style.display === 'block') {
+                    pauseMenu.style.display = 'flex';
+                }
+            });
+
             // Try to lock immediately if possible (might fail if too much time passed since click)
             player.controls.lock();
         }
@@ -341,6 +548,24 @@ function connectToServer(nickname: string) {
             delete drops[data.dropId];
         }
     });
+
+    socket.on('chatMessage', (data: { nickname?: string, message: string, isSystem?: boolean }) => {
+        const div = document.createElement('div');
+        if (data.isSystem) {
+            div.textContent = data.message;
+            div.style.color = '#ffff00'; // Yellow
+            div.style.fontStyle = 'italic';
+        } else {
+            div.textContent = `<${data.nickname}> ${data.message}`;
+        }
+        chatMessages.appendChild(div);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    });
+
+    socket.on('pong', () => {
+        const now = performance.now();
+        ping = Math.round(now - lastPingTime);
+    });
 }
 
 function spawnDrop(dropData: any) {
@@ -368,7 +593,36 @@ function spawnDrop(dropData: any) {
     drops[dropData.id] = mesh;
 }
 
+function closeInventory() {
+    // Return items from crafting grid to inventory
+    for (let i = 0; i < 9; i++) {
+        if (craftingGrid[i]) {
+            addToInventory(craftingGrid[i]!.type, craftingGrid[i]!.count);
+            craftingGrid[i] = null;
+        }
+    }
+    
+    // Return cursor item
+    if (cursorItem) {
+        addToInventory(cursorItem.type, cursorItem.count);
+        cursorItem = null;
+        updateCursorItemUI();
+    }
+    
+    inventoryScreen.style.display = 'none';
+    if (player) player.controls.lock();
+}
+
 function updateInventoryUI() {
+    const craftingGridEl = document.getElementById('crafting-grid');
+    if (craftingGridEl) {
+        if (isWorkbenchOpen) {
+            craftingGridEl.classList.remove('small');
+        } else {
+            craftingGridEl.classList.add('small');
+        }
+    }
+
     const craftingSlots = document.querySelectorAll('#crafting-grid .slot');
     const resultSlot = document.querySelector('#crafting-result') as HTMLElement;
     // const mainSlots = document.querySelectorAll('#main-inventory .slot'); // We need to generate these if they don't exist
@@ -610,6 +864,15 @@ function checkCrafting() {
         const item = craftingGrid[y * 3 + x];
         return item ? item.type : null;
     };
+
+    // If in 2x2 mode, ensure no items are in the outer slots (indices 2, 5, 6, 7, 8)
+    // Although UI hides them, we should check to be correct
+    if (!isWorkbenchOpen) {
+        const forbiddenIndices = [2, 5, 6, 7, 8];
+        for (const i of forbiddenIndices) {
+            if (craftingGrid[i]) return; // Cannot craft if items are in hidden slots
+        }
+    }
     
     // Wood -> 4 Planks (Any single wood)
     let woodCount = 0;
@@ -623,26 +886,20 @@ function checkCrafting() {
     }
     
     // Planks -> Workbench (2x2)
-    // Check top-left 2x2
-    // Actually we have 3x3 grid now.
-    // We should check any 2x2 square of planks? Or just top-left?
-    // Minecraft allows any 2x2 area. But for simplicity, let's check specific positions.
-    // Let's check if we have 4 planks in a square anywhere.
-    // 0 1 2
-    // 3 4 5
-    // 6 7 8
-    
     // Check 0,1,3,4
     if (get(0,0)===6 && get(1,0)===6 && get(0,1)===6 && get(1,1)===6) {
          // Ensure others are empty
-         if (!get(2,0) && !get(2,1) && !get(0,2) && !get(1,2) && !get(2,2) && !get(1,2) && !get(2,2) && !get(2,2)) { // Simplified check
+         let othersEmpty = true;
+         for(let i=0; i<9; i++) {
+             if (i!==0 && i!==1 && i!==3 && i!==4 && craftingGrid[i]) othersEmpty = false;
+         }
+         if (othersEmpty) {
              craftingResult = { type: 7, count: 1 };
          }
     }
     
     // Planks -> Sticks (2 vertical)
-    // Check 0,3 or 1,4 or 2,5 or 3,6 etc.
-    // Let's just check 0,3 for now
+    // Check 0,3
     if (get(0,0)===6 && get(0,1)===6) {
          // Ensure others empty
          let othersEmpty = true;
@@ -806,6 +1063,34 @@ function animate() {
 
     const time = performance.now();
     const delta = (time - lastTime) / 1000;
+    lastTime = time;
+
+    // FPS Calculation
+    frames++;
+    if (time >= lastFpsTime + 1000) {
+        statsEl.textContent = `FPS: ${frames} | Ping: ${ping}ms`;
+        frames = 0;
+        lastFpsTime = time;
+        
+        // Send ping
+        lastPingTime = performance.now();
+        if (socket) socket.emit('ping');
+    }
+
+    // Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= delta;
+        p.velocity.y -= 10 * delta; // Gravity
+        p.mesh.position.addScaledVector(p.velocity, delta);
+        p.mesh.rotation.x += p.velocity.z * delta;
+        p.mesh.rotation.y += p.velocity.x * delta;
+        
+        if (p.life <= 0) {
+            scene.remove(p.mesh);
+            particles.splice(i, 1);
+        }
+    }
 
     if (player) {
         player.update(delta);
